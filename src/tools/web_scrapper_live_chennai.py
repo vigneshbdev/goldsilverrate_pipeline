@@ -1,4 +1,4 @@
-import requests
+from src.utils.http_retry import request_with_retry
 from bs4 import BeautifulSoup
 from datetime import date, datetime
 from src.models.gold_silver_rate import RateDiff, GoldSilverRate
@@ -16,10 +16,12 @@ def fetch_page() -> str :
         )
     }
 
-    response = requests.get(
+    response = request_with_retry(
+        "GET",
         URL,
         headers=headers,
-        timeout=15,
+        timeout=30,
+        label="LiveChennai page",
     )
 
     response.raise_for_status()

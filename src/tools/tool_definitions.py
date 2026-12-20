@@ -7,7 +7,7 @@ GOLD_RATE_TOOL = {
             "Use this tool whenever current gold or silver rates are required. "
             "Do not guess or invent current rates."
         ),
-        "paramaters": {
+        "parameters": {
             "type": "object",
             "properties": {},
             "required": [],

@@ -6,6 +6,7 @@ import requests
 from dotenv import load_dotenv
 
 from src.services.publisher.publisher import Publisher
+from src.utils.http_retry import request_with_retry
 
 from src.models.post_data import PostData
 from src.models.publisher_info import PublisherInfo
@@ -83,10 +84,13 @@ class InstagramPublisher(Publisher):
             "access_token": self.access_token,
         }
 
-        response = requests.post(
+        # Safe to retry: a container that is never published just expires.
+        response = request_with_retry(
+            "POST",
             url,
             params=params,
             timeout=60,
+            label="Instagram media container",
         )
 
         self._raise_for_instagram_error(
@@ -121,10 +125,12 @@ class InstagramPublisher(Publisher):
                 "access_token": self.access_token,
             }
 
-            response = requests.get(
+            response = request_with_retry(
+                "GET",
                 url,
                 params=params,
                 timeout=30,
+                label="Instagram container status",
             )
 
             self._raise_for_instagram_error(
@@ -173,6 +179,8 @@ class InstagramPublisher(Publisher):
             "access_token": self.access_token,
         }
 
+        # Deliberately not retried: if Instagram published the post but the
+        # response was lost, a retry would post it twice.
         response = requests.post(
             url,
             params=params,
