@@ -55,3 +55,57 @@ jobs:
 
         run: |
           python -m src.main
+
+  # Instagram long-lived tokens expire after 60 days unless refreshed.
+  # Once a day (on the morning run) this swaps the token for a fresh one
+  # valid for another 60 days and saves it back to the repository secret.
+  #
+  # Needs a GH_PAT secret: a fine-grained GitHub token for this repository
+  # with "Secrets: Read and write" permission.
+  refresh-instagram-token:
+
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: read
+
+    steps:
+
+      - name: Refresh and save Instagram access token
+        env:
+          INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [ "$(date -u +%H)" -ge 8 ]; then
+            echo "Token is refreshed on the morning run only. Skipping."
+            exit 0
+          fi
+
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::Add a GH_PAT secret (fine-grained token, this repo, Secrets: Read and write) so the refreshed token can be saved."
+            exit 1
+          fi
+
+          RESPONSE=$(curl -sS --fail-with-body --retry 3 --retry-delay 5 -G \
+            "https://graph.instagram.com/refresh_access_token" \
+            --data-urlencode "grant_type=ig_refresh_token" \
+            --data-urlencode "access_token=$INSTAGRAM_ACCESS_TOKEN") || {
+            echo "::error::Instagram token refresh failed. If the token has already expired, create a new long-lived token and update INSTAGRAM_ACCESS_TOKEN."
+            echo "$RESPONSE" | jq -c '.error | {message, type, code}' 2>/dev/null || true
+            exit 1
+          }
+
+          NEW_TOKEN=$(echo "$RESPONSE" | jq -r '.access_token // empty')
+          EXPIRES_IN=$(echo "$RESPONSE" | jq -r '.expires_in // 0')
+
+          if [ -z "$NEW_TOKEN" ]; then
+            echo "::error::Instagram did not return a new token."
+            exit 1
+          fi
+
+          echo "::add-mask::$NEW_TOKEN"
+
+          printf '%s' "$NEW_TOKEN" | gh secret set INSTAGRAM_ACCESS_TOKEN --repo "$REPO"
+
+          echo "Token refreshed and saved. Valid for $((EXPIRES_IN / 86400)) more days."
